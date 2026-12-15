@@ -35,6 +35,15 @@ select{width:100%;font-size:17px;padding:10px;border-radius:10px;border:1px soli
 textarea{width:100%;min-height:110px;font:17px/1.7 "Noto Sans JP",sans-serif;padding:10px 12px;border-radius:12px;border:2px solid #dfe3e6;resize:vertical}
 textarea:focus{outline:none;border-color:#06c755}
 .cnt{font-size:13px;color:#5b646b;text-align:right;margin-top:2px}
+.sc h2{font:700 18px/1.5 "Zen Maru Gothic",sans-serif;margin:18px 0 6px}
+.sc .lead{font-size:14px;color:#5b646b;margin:0 0 10px}
+.sq{margin:0 0 14px}.sq p{margin:0 0 6px;font-weight:700;font-size:16px}
+.r4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.o4{border:2px solid #dfe3e6;background:#fff;border-radius:10px;padding:8px 2px;font:700 13px/1.35 "Noto Sans JP",sans-serif;min-height:50px;color:#1d2124}
+.o4.on{border-color:#06c755;background:#eaf9f0}
+.bar{height:10px;background:#eef1f3;border-radius:6px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;background:#06c755}
+.bar.hi i{background:#e07b24}
+
 </style>
 </head>
 <body>
@@ -44,7 +53,9 @@ textarea:focus{outline:none;border-color:#06c755}
 {
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const k = new URLSearchParams(location.search).get('k') || '';
+const q = new URLSearchParams(location.search);
+const k = q.get('k') || '';
+const MODE = q.get('mode') || '';
 let data, ans = [], token, comment = '';
 const MIN = 10; // 感想の最低文字数
 
@@ -97,12 +108,67 @@ app.addEventListener('click', e => {
     .catch(err => { res.innerHTML = `<div class="res ng">${esc(err.message)}</div>`; e.target.disabled = false; e.target.textContent = '答えを送る'; });
 });
 
+// ===== ストレスチェック（職業性ストレス簡易調査票57項目・厚生労働省） =====
+const SA = ['非常にたくさんの仕事をしなければならない','時間内に仕事が処理しきれない','一生懸命働かなければならない','かなり注意を集中する必要がある','高度の知識や技術が必要なむずかしい仕事だ','勤務時間中はいつも仕事のことを考えていなければならない','からだを大変よく使う仕事だ','自分のペースで仕事ができる','自分で仕事の順番・やり方を決めることができる','職場の仕事の方針に自分の意見を反映できる','自分の技能や知識を仕事で使うことが少ない','私の部署内で意見のくい違いがある','私の部署と他の部署とはうまが合わない','私の職場の雰囲気は友好的である','私の職場の作業環境（騒音、照明、温度、換気など）はよくない','仕事の内容は自分にあっている','働きがいのある仕事だ'];
+const SB = ['活気がわいてくる','元気がいっぱいだ','生き生きする','怒りを感じる','内心腹立たしい','イライラしている','ひどく疲れた','へとへとだ','だるい','気がはりつめている','不安だ','落着かない','ゆううつだ','何をするのも面倒だ','物事に集中できない','気分が晴れない','仕事が手につかない','悲しいと感じる','めまいがする','体のふしぶしが痛む','頭が重かったり頭痛がする','首筋や肩がこる','腰が痛い','目が疲れる','動悸や息切れがする','胃腸の具合が悪い','食欲がない','便秘や下痢をする','よく眠れない'];
+const SC_H = ['次の人たちはどのくらい気軽に話ができますか？','あなたが困った時、次の人たちはどのくらい頼りになりますか？','あなたの個人的な問題を相談したら、次の人たちはどのくらいきいてくれますか？'];
+const SC_P = ['上司','職場の同僚','配偶者、家族、友人等'];
+const SD = ['仕事に満足だ','家庭生活に満足だ'];
+const L = { a: ['そうだ','まあそうだ','ややちがう','ちがう'], b: ['ほとんどなかった','ときどきあった','しばしばあった','ほとんどいつもあった'], c: ['非常に','かなり','多少','全くない'], d: ['満足','まあ満足','やや不満足','不満足'] };
+const st = { a: [], b: [], c: [], d: [] };
+const sq = (g, i, text) => `<div class="sq"><p>${esc(text)}</p><div class="r4">${L[g].map((o,j)=>`<button class="o4${st[g][i]===j+1?' on':''}" data-g="${g}" data-i="${i}" data-v="${j+1}">${o}</button>`).join('')}</div></div>`;
+function drawStress() {
+  let c = '';
+  SC_H.forEach((h, k) => { c += `<p class="lead">${esc(h)}</p>` + SC_P.map((p, j) => sq('c', k*3+j, p)).join(''); });
+  const nameBox = data.name ? '' : `<div class="box">はじめてのときだけ、自分の名前を選んでください。<select id="swho"><option value="">名前を選ぶ</option>${(data.roster||[]).map(n=>`<option>${esc(n)}</option>`).join('')}</select></div>`;
+  app.innerHTML = `<div class="sc">${nameBox}
+    <div class="box">年に1回のストレスチェック（厚生労働省の職業性ストレス簡易調査票、57問・約10分）です。受けるかどうかは自由です。<br>あなたの結果はこの画面にだけ出ます。会社には、名前を付けない集計の点数と、受けたかどうかだけが残ります。</div>
+    <h2>A　あなたの仕事について</h2>${SA.map((t,i)=>sq('a',i,`${i+1}. ${t}`)).join('')}
+    <h2>B　最近1か月間のあなたの状態について</h2>${SB.map((t,i)=>sq('b',i,`${i+1}. ${t}`)).join('')}
+    <h2>C　あなたの周りの方々について</h2>${c}
+    <h2>D　満足度について</h2>${SD.map((t,i)=>sq('d',i,`${i+1}. ${t}`)).join('')}
+    <div id="sres"></div>
+    <button class="btn pri" id="ssend">結果を見る</button>
+    <button class="btn sec" id="sskip">今回は受けない</button></div>`;
+}
+function stressResult(r) {
+  const bar = (v, min, max, hi) => `<div class="bar${hi?' hi':''}"><i style="width:${Math.round((v-min)/(max-min)*100)}%"></i></div>`;
+  app.innerHTML = `<div class="res ${r.high?'ng':'ok'}"><b>${r.high?'ストレスが高い状態です':'大きな心配はなさそうです'}</b>
+    ${r.high?'ひとりで抱えずに、話しやすい人に相談してください。管理者や、かかりつけ医・心療内科、厚生労働省の「こころの耳」なども使えます。相談したことで不利な扱いを受けることはありません。':'この状態を保てるよう、休みと睡眠を大切にしてください。気になることがあれば、いつでも相談してください。'}</div>
+    <div class="box">仕事の負担（高いほど負担が大きい）${bar(r.A,17,68)}
+    心と体の反応（高いほどストレス反応が強い）${bar(r.B,29,116,r.B>=63)}
+    周りの支え（高いほど支えが少ない）${bar(r.C,9,36)}
+    <span style="font-size:13px;color:#5b646b">この結果は、この画面を閉じると見られなくなります。必要ならスクリーンショットで残してください。</span></div>
+    <p class="msg" style="padding:12px 0">おつかれさまでした。この画面は閉じてかまいません。</p>`;
+  scrollTo(0, 0);
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest('.o4');
+  if (b) { st[b.dataset.g][+b.dataset.i] = +b.dataset.v; b.parentNode.querySelectorAll('.o4').forEach(x => x.classList.toggle('on', x === b)); return; }
+  if (e.target.id === 'sskip') { app.innerHTML = '<p class="msg">おつかれさまでした。この画面は閉じてかまいません。</p>'; return; }
+  if (e.target.id !== 'ssend') return;
+  const need = { a: 17, b: 29, c: 9, d: 2 };
+  const miss = Object.keys(need).some(g => [...Array(need[g]).keys()].some(i => !st[g][i]));
+  if (miss) { document.getElementById('sres').innerHTML = '<div class="res ng">まだ答えていない質問があります。</div>'; return; }
+  const sw = document.getElementById('swho');
+  if (sw && !sw.value) { document.getElementById('sres').innerHTML = '<div class="res ng">名前を選んでください。</div>'; return; }
+  e.target.disabled = true; e.target.textContent = '送っています';
+  call({ action: 'stress', name: sw ? sw.value : '', a: st.a, b: st.b, c: st.c, d: st.d }).then(stressResult)
+    .catch(err => { document.getElementById('sres').innerHTML = `<div class="res ng">${esc(err.message)}</div>`; e.target.disabled = false; e.target.textContent = '結果を見る'; });
+});
+
 liff.init({ liffId: LIFF_ID })
   .then(() => {
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
     token = liff.getIDToken();
     return call({ action: 'load' }).then(j => {
       data = j;
+      if (MODE === 'stress') {
+        document.getElementById('title').textContent = 'ストレスチェック';
+        document.getElementById('sub').textContent = '年に1回・57問・約10分';
+        drawStress();
+        return;
+      }
       document.getElementById('title').textContent = j.title + ' 確認テスト';
       document.getElementById('sub').textContent = `${j.questions.length}問中${j.pass}問正解で受講済み／しめきり ${j.deadline}`;
       draw();
