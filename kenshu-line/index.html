@@ -32,6 +32,9 @@ select{width:100%;font-size:17px;padding:10px;border-radius:10px;border:1px soli
 .ok{background:#eaf9f0}.ng{background:#fdeee8}
 .res b{display:block;font:700 22px "Zen Maru Gothic",sans-serif}
 .msg{color:#5b646b;text-align:center;padding:40px 0}
+textarea{width:100%;min-height:110px;font:17px/1.7 "Noto Sans JP",sans-serif;padding:10px 12px;border-radius:12px;border:2px solid #dfe3e6;resize:vertical}
+textarea:focus{outline:none;border-color:#06c755}
+.cnt{font-size:13px;color:#5b646b;text-align:right;margin-top:2px}
 </style>
 </head>
 <body>
@@ -42,7 +45,8 @@ select{width:100%;font-size:17px;padding:10px;border-radius:10px;border:1px soli
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const k = new URLSearchParams(location.search).get('k') || '';
-let data, ans = [], token;
+let data, ans = [], token, comment = '';
+const MIN = 10; // 感想の最低文字数
 
 function call(body) {
   return fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({ idToken: token, k }, body)) })
@@ -58,12 +62,19 @@ function draw() {
     : `<div class="box">はじめてのときだけ、自分の名前を選んでください。<select id="who"><option value="">名前を選ぶ</option>${(data.roster||[]).map(n=>`<option>${esc(n)}</option>`).join('')}</select></div>`;
   const done = data.passed ? `<div class="box">この研修は受講済みです。答え直すこともできます。</div>` : '';
   app.innerHTML = `
-    <a class="btn sec" href="${esc(data.doc)}" target="_blank" rel="noopener">資料を開く</a>
+    <a class="btn sec" href="${esc(data.doc)}" target="_blank" rel="noopener">動画・資料を開く</a>
     ${done}${nameBox}
     ${qs.map((q,i)=>`<div class="q"><p>問${i+1}　${esc(q.text)}</p><div class="row">${['○ 正しい','× ちがう'].map((o,j)=>`<button class="opt${ans[i]===j?' on':''}" data-q="${i}" data-o="${j}">${o}${j===q.answer?'<span class="dot"></span>':''}</button>`).join('')}</div></div>`).join('')}
+    <div class="q"><p>感想（${MIN}文字以上）</p><textarea id="comment" placeholder="学んだこと、明日から気をつけたいことなど">${esc(comment)}</textarea><div class="cnt" id="cnt">${[...comment.trim()].length}文字</div></div>
     <div id="res"></div>
     <button class="btn pri" id="send">答えを送る</button>`;
 }
+
+app.addEventListener('input', e => {
+  if (e.target.id !== 'comment') return;
+  comment = e.target.value;
+  document.getElementById('cnt').textContent = `${[...comment.trim()].length}文字`;
+});
 
 app.addEventListener('click', e => {
   const b = e.target.closest('.opt');
@@ -73,8 +84,9 @@ app.addEventListener('click', e => {
   const who = document.getElementById('who');
   if (who && !who.value) { res.innerHTML = '<div class="res ng">名前を選んでください。</div>'; return; }
   if (data.questions.some((_, i) => ans[i] === undefined)) { res.innerHTML = '<div class="res ng">まだ答えていない問題があります。</div>'; return; }
+  if ([...comment.trim()].length < MIN) { res.innerHTML = `<div class="res ng">感想を${MIN}文字以上書いてください。</div>`; return; }
   e.target.disabled = true; e.target.textContent = '送っています';
-  call({ action: 'submit', answers: ans, name: who ? who.value : '' })
+  call({ action: 'submit', answers: ans, name: who ? who.value : '', comment: comment.trim() })
     .then(r => {
       app.innerHTML = r.pass
         ? `<div class="res ok"><b>${r.score}/${r.total}問 正解です</b>${esc(r.name)}さんを受講済みとして記録しました。おつかれさまでした。この画面は閉じてかまいません。</div>`
