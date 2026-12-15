@@ -53,7 +53,9 @@ textarea:focus{outline:none;border-color:#06c755}
 {
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const k = new URLSearchParams(location.search).get('k') || '';
+const q = new URLSearchParams(location.search);
+const k = q.get('k') || '';
+const MODE = q.get('mode') || '';
 let data, ans = [], token, comment = '';
 const MIN = 10; // 感想の最低文字数
 
@@ -98,7 +100,7 @@ app.addEventListener('click', e => {
   call({ action: 'submit', answers: ans, name: who ? who.value : '', comment: comment.trim() })
     .then(r => {
       app.innerHTML = r.pass
-        ? `<div class="res ok"><b>${r.score}/${r.total}問 正解です</b>${esc(r.name)}さんを受講済みとして記録しました。${data.stress ? '' : 'おつかれさまでした。この画面は閉じてかまいません。'}</div>${data.stress ? '<div class="box">この研修のあとに、ストレスチェック（約10分）を受けられます。受けるかどうかは自由です。結果はあなたにだけ表示されます。</div><button class="btn pri" id="stress">ストレスチェックに進む</button><button class="btn sec" id="sskip">今回は受けない</button>' : ''}`
+        ? `<div class="res ok"><b>${r.score}/${r.total}問 正解です</b>${esc(r.name)}さんを受講済みとして記録しました。おつかれさまでした。この画面は閉じてかまいません。</div>`
         : `<div class="res ng"><b>${r.score}/${r.total}問 正解です</b>あと少しです。資料をもう一度見て、答え直してください。</div><button class="btn pri" id="again">答え直す</button>`;
       if (!r.pass) { data.name = r.name; document.getElementById('again').onclick = () => { ans = []; draw(); scrollTo(0,0); }; }
       scrollTo(0, 0);
@@ -118,8 +120,9 @@ const sq = (g, i, text) => `<div class="sq"><p>${esc(text)}</p><div class="r4">$
 function drawStress() {
   let c = '';
   SC_H.forEach((h, k) => { c += `<p class="lead">${esc(h)}</p>` + SC_P.map((p, j) => sq('c', k*3+j, p)).join(''); });
-  app.innerHTML = `<div class="sc">
-    <div class="box">ストレスチェック（厚生労働省の職業性ストレス簡易調査票、57問・約10分）です。受けるかどうかは自由です。<br>あなたの結果はこの画面にだけ出ます。会社には、名前を付けない集計の点数と、受けたかどうかだけが残ります。</div>
+  const nameBox = data.name ? '' : `<div class="box">はじめてのときだけ、自分の名前を選んでください。<select id="swho"><option value="">名前を選ぶ</option>${(data.roster||[]).map(n=>`<option>${esc(n)}</option>`).join('')}</select></div>`;
+  app.innerHTML = `<div class="sc">${nameBox}
+    <div class="box">年に1回のストレスチェック（厚生労働省の職業性ストレス簡易調査票、57問・約10分）です。受けるかどうかは自由です。<br>あなたの結果はこの画面にだけ出ます。会社には、名前を付けない集計の点数と、受けたかどうかだけが残ります。</div>
     <h2>A　あなたの仕事について</h2>${SA.map((t,i)=>sq('a',i,`${i+1}. ${t}`)).join('')}
     <h2>B　最近1か月間のあなたの状態について</h2>${SB.map((t,i)=>sq('b',i,`${i+1}. ${t}`)).join('')}
     <h2>C　あなたの周りの方々について</h2>${c}
@@ -142,14 +145,15 @@ function stressResult(r) {
 app.addEventListener('click', e => {
   const b = e.target.closest('.o4');
   if (b) { st[b.dataset.g][+b.dataset.i] = +b.dataset.v; b.parentNode.querySelectorAll('.o4').forEach(x => x.classList.toggle('on', x === b)); return; }
-  if (e.target.id === 'stress') { drawStress(); scrollTo(0, 0); return; }
   if (e.target.id === 'sskip') { app.innerHTML = '<p class="msg">おつかれさまでした。この画面は閉じてかまいません。</p>'; return; }
   if (e.target.id !== 'ssend') return;
   const need = { a: 17, b: 29, c: 9, d: 2 };
   const miss = Object.keys(need).some(g => [...Array(need[g]).keys()].some(i => !st[g][i]));
   if (miss) { document.getElementById('sres').innerHTML = '<div class="res ng">まだ答えていない質問があります。</div>'; return; }
+  const sw = document.getElementById('swho');
+  if (sw && !sw.value) { document.getElementById('sres').innerHTML = '<div class="res ng">名前を選んでください。</div>'; return; }
   e.target.disabled = true; e.target.textContent = '送っています';
-  call({ action: 'stress', a: st.a, b: st.b, c: st.c, d: st.d }).then(stressResult)
+  call({ action: 'stress', name: sw ? sw.value : '', a: st.a, b: st.b, c: st.c, d: st.d }).then(stressResult)
     .catch(err => { document.getElementById('sres').innerHTML = `<div class="res ng">${esc(err.message)}</div>`; e.target.disabled = false; e.target.textContent = '結果を見る'; });
 });
 
@@ -159,6 +163,12 @@ liff.init({ liffId: LIFF_ID })
     token = liff.getIDToken();
     return call({ action: 'load' }).then(j => {
       data = j;
+      if (MODE === 'stress') {
+        document.getElementById('title').textContent = 'ストレスチェック';
+        document.getElementById('sub').textContent = '年に1回・57問・約10分';
+        drawStress();
+        return;
+      }
       document.getElementById('title').textContent = j.title + ' 確認テスト';
       document.getElementById('sub').textContent = `${j.questions.length}問中${j.pass}問正解で受講済み／しめきり ${j.deadline}`;
       draw();
