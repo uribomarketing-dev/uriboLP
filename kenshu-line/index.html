@@ -157,10 +157,45 @@ app.addEventListener('click', e => {
     .catch(err => { document.getElementById('sres').innerHTML = `<div class="res ng">${esc(err.message)}</div>`; e.target.disabled = false; e.target.textContent = '結果を見る'; });
 });
 
+
+// ===== 実習の記録（実習ファイルのQRコードから開く） =====
+const TITLES = {1:'嘔吐物の処理 手順カード',2:'嘔吐物の処理 実技チェック',3:'消毒液の作り方',4:'手洗いの手順とチェック',5:'災害時の行動カード',6:'安否確認カード',7:'非常持ち出し品の確認',8:'避難訓練の年間計画',9:'避難訓練（火災）',10:'避難訓練（水害・土砂災害）',11:'避難訓練（地震）',12:'虐待防止 場面カード',13:'虐待防止 セルフチェック',14:'身体拘束の記録 練習',15:'事故・ヒヤリハット報告書',16:'苦情受付記録票',17:'選択肢カード（意思決定支援）',18:'実習の記録'};
+const JS = { site: q.get('s') || '', no: Number(q.get('n')) || 0, names: [] };
+function drawJisshu() {
+  const today = new Date(Date.now() + 9*3600e3).toISOString().slice(0,10);
+  const who = data.name ? `<div class="box">記録する人：${esc(data.name)}</div>`
+    : `<div class="box">はじめてのときだけ、自分の名前を選んでください。<select id="jwho"><option value="">名前を選ぶ</option>${(data.roster||[]).map(n=>`<option>${esc(n)}</option>`).join('')}</select></div>`;
+  app.innerHTML = `${who}
+    <div class="q"><p>実施日</p><input id="jdate" type="date" value="${today}" style="width:100%;font-size:17px;padding:10px;border-radius:10px;border:1px solid #ccd3d8"></div>
+    <div class="q"><p>参加した人（全員えらぶ）</p><div class="row">${(data.roster||[]).map(n=>`<button class="opt jn${JS.names.includes(n)?' on':''}" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>
+    <div class="q"><p>気づいたこと（なくてもよい）</p><textarea id="jmemo" rows="3" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid #ccd3d8"></textarea></div>
+    <div id="jres"></div><button class="btn pri" id="jsend">記録する</button>`;
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest('.jn');
+  if (b) { const n = b.dataset.n; JS.names = JS.names.includes(n) ? JS.names.filter(x => x !== n) : JS.names.concat(n); b.classList.toggle('on'); return; }
+  if (e.target.id !== 'jsend') return;
+  const res = document.getElementById('jres'), jw = document.getElementById('jwho');
+  if (jw && !jw.value) { res.innerHTML = '<div class="res ng">自分の名前を選んでください。</div>'; return; }
+  if (!JS.names.length) { res.innerHTML = '<div class="res ng">参加した人を選んでください。</div>'; return; }
+  e.target.disabled = true; e.target.textContent = '送っています';
+  call({ action: 'jisshu', site: JS.site, no: JS.no, title: TITLES[JS.no] || '', date: document.getElementById('jdate').value, names: JS.names, memo: document.getElementById('jmemo').value, name: jw ? jw.value : '' })
+    .then(r => { app.innerHTML = `<div class="res ok"><b>記録しました</b>${esc(TITLES[JS.no]||'')}・${r.count}人。研修のページに反映されます。この画面は閉じてかまいません。</div>`; scrollTo(0,0); })
+    .catch(err => { res.innerHTML = `<div class="res ng">${esc(err.message)}</div>`; e.target.disabled = false; e.target.textContent = '記録する'; });
+});
+
 liff.init({ liffId: LIFF_ID })
   .then(() => {
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
     token = liff.getIDToken();
+    if (MODE === 'jisshu') {
+      return call({ action: 'jisshuLoad' }).then(j => {
+        data = j;
+        document.getElementById('title').textContent = '実習の記録';
+        document.getElementById('sub').textContent = `${JS.site}　${JS.no}. ${TITLES[JS.no] || ''}`;
+        drawJisshu();
+      });
+    }
     return call({ action: 'load' }).then(j => {
       data = j;
       if (MODE === 'stress') {
